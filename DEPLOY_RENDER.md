@@ -56,7 +56,7 @@ git push -u origin main
 
 1. [Render Dashboard](https://dashboard.render.com) पर जाएं
 2. **New +** → **Web Service** चुनें
-3. GitHub से अपना repository connect करें
+3. GitHub से अपना repository connect करें .
 4. Settings भरें:
 
 | Setting | Value |
