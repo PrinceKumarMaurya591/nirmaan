@@ -88,34 +88,26 @@ git push -u origin main
 
 ---
 
-## 🔧 Step 4: Database Migrations (अगर ज़रूरी हो)
+## 🔧 Step 4: Database Migrations (Local से Run करें)
 
-Render पर deploy होने के बाद, database tables create करने होंगे:
+Render **Free plan** में Shell feature नहीं है, इसलिए migrations **अपनी local machine से** चलानी होंगी।
 
-### Option A — Render Dashboard पर (Recommended)
-
-1. Render Dashboard पर अपने Web Service पर जाएं
-2. **Shell** tab पर click करें
-3. यह command run करें:
+Render PostgreSQL से local connect करने के लिए **External Hostname** और **SSL** चाहिए:
 
 ```bash
-npx drizzle-kit push
+# Render PostgreSQL credentials set karein (External Connection)
+export SQL_HOST="dpg-xxxx.singapore-postgres.render.com"    # पूरा External Hostname
+export SQL_USER="your_db_user"
+export SQL_PASSWORD="your_db_password"
+export SQL_DB_NAME="your_db_name"
+export SQL_ADMIN_USER="your_db_user"
+export SQL_ADMIN_PASSWORD="your_db_password"
+
+# Migration run karein
+npx drizzle-kit push --config=src/db/drizzle.config.ts
 ```
 
-### Option B — Local से (अगर Render Shell काम न करे)
-
-```bash
-# Local .env में Render PostgreSQL की credentials डालें
-SQL_HOST=your_render_host
-SQL_USER=your_render_user
-SQL_PASSWORD=your_render_password
-SQL_DB_NAME=your_render_db
-SQL_ADMIN_USER=your_render_user
-SQL_ADMIN_PASSWORD=your_render_password
-
-# फिर run करें
-npx drizzle-kit push
-```
+> ⚠️ **SSL Error** आए तो `src/db/drizzle.config.ts` में `ssl: false` को बदलकर `ssl: { rejectUnauthorized: false }` करें और फिर से run करें।
 
 ---
 
