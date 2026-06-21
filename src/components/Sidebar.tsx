@@ -1,0 +1,125 @@
+import React from 'react';
+import { Building2, LayoutDashboard, HardHat, FileSpreadsheet, PlusCircle, Settings, ShieldAlert, Users, LogOut, User } from 'lucide-react';
+import { useAppContext } from '../store';
+import { cn } from '../lib/utils';
+import { Role } from '../types';
+
+export function Sidebar() {
+  const { state, setView, logout } = useAppContext();
+
+  const isAdminOrOffice = state.currentRole === 'Admin' || state.currentRole === 'Office Staff';
+
+  return (
+    <div className="w-64 bg-slate-900 border-r border-slate-800 flex flex-col text-slate-300 h-screen sticky top-0 shrink-0">
+      <div className="p-6 flex items-center gap-3 text-white border-b border-slate-800">
+        <div className="bg-amber-500 p-2 rounded-lg">
+          <Building2 className="w-6 h-6 text-slate-900" />
+        </div>
+        <div>
+          <h1 className="font-bold text-lg leading-tight tracking-tight text-slate-100">NIRMAAN</h1>
+          <p className="text-[10px] text-amber-500 font-mono tracking-wider">PROJECT MGMT OS</p>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto py-6 px-4 space-y-8">
+        {/* User Profile */}
+        <div className="bg-slate-800/50 rounded-lg p-4 border border-slate-700/50 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+             <div className="w-10 h-10 bg-slate-700 rounded-full flex items-center justify-center">
+               <User className="w-5 h-5 text-amber-500" />
+             </div>
+             <div>
+               <p className="text-sm font-bold text-white leading-tight">{state.currentUser?.name}</p>
+               <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-widest mt-0.5">{state.currentUser?.role}</p>
+             </div>
+          </div>
+          <button onClick={logout} className="text-slate-500 hover:text-red-400 p-1.5 transition-colors" title="Logout">
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Navigation */}
+        <nav className="space-y-1.5">
+          {isAdminOrOffice && (
+             <button 
+                onClick={() => setView('dashboard')}
+                className={cn(
+                  "flex items-center gap-3 w-full px-3 py-2 rounded-md transition-colors text-sm font-medium",
+                  state.currentView === 'dashboard' ? "bg-amber-500/10 text-amber-400" : "hover:bg-slate-800 hover:text-white"
+                )}
+              >
+                <LayoutDashboard className="w-4 h-4" />
+                HQ Dashboard
+              </button>
+          )}
+
+          {state.currentRole === 'Admin' && (
+             <button 
+                onClick={() => setView('user_management')}
+                className={cn(
+                  "flex items-center gap-3 w-full px-3 py-2 rounded-md transition-colors text-sm font-medium",
+                  state.currentView === 'user_management' ? "bg-amber-500/10 text-amber-400" : "hover:bg-slate-800 hover:text-white"
+                )}
+              >
+                <Users className="w-4 h-4" />
+                Staff & Permissions
+              </button>
+          )}
+
+          {isAdminOrOffice && (
+            <div className="pt-4 pb-2 flex items-center justify-between px-3">
+              <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Active Projects</p>
+              <button 
+                onClick={() => setView('create_project')}
+                className="text-slate-400 hover:text-amber-500 transition-colors"
+                title="Create New Project"
+              >
+                <PlusCircle className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {isAdminOrOffice && state.projects.map(p => (
+            <button 
+              key={p.id}
+              onClick={() => setView('project', p.id)}
+              className={cn(
+                "flex items-center gap-3 w-full px-3 py-2 rounded-md transition-colors text-left text-sm font-medium",
+                state.currentView === 'project' && state.selectedProjectId === p.id 
+                  ? "bg-amber-500/10 text-amber-400" 
+                  : "hover:bg-slate-800 hover:text-white"
+              )}
+            >
+              <FileSpreadsheet className="w-4 h-4 shrink-0 opacity-70" />
+              <span className="truncate">{p.name}</span>
+            </button>
+          ))}
+
+          <div className="pt-4 pb-2">
+            <p className="px-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Field Operations</p>
+          </div>
+          <button 
+            onClick={() => setView('munshi_entry')}
+            className={cn(
+              "flex items-center gap-3 w-full px-3 py-2 rounded-md transition-colors text-sm font-medium",
+              state.currentView === 'munshi_entry' ? "bg-amber-500/10 text-amber-400" : "hover:bg-slate-800 hover:text-white"
+            )}
+          >
+            <HardHat className="w-4 h-4" />
+            Field Input (Munshi / Incharge)
+          </button>
+        </nav>
+      </div>
+      
+      <div className="p-4 border-t border-slate-800">
+        <button 
+          onClick={() => setView('mobile_settings')}
+          className="flex items-center gap-3 w-full px-3 py-2 rounded-md transition-colors hover:bg-slate-800 text-sm font-medium"
+        >
+          <Settings className="w-4 h-4" />
+          Settings View
+        </button>
+      </div>
+    </div>
+  );
+}
