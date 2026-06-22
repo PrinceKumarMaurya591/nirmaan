@@ -3,10 +3,19 @@ import { useAppContext } from '../store';
 import { HardHat, LogIn, Key, ArrowLeft, CheckCircle2 } from 'lucide-react';
 
 export function Login() {
-  const { login, resetPin } = useAppContext();
+  const { state, login, resetPin } = useAppContext();
   const [phone, setPhone] = useState('');
   const [pin, setPin] = useState('');
   const [error, setError] = useState(false);
+
+  // Setup Admin State
+  const [setupStep, setSetupStep] = useState(1);
+  const [setupName, setSetupName] = useState('');
+  const [setupPhone, setSetupPhone] = useState('');
+  const [setupPin, setSetupPin] = useState('');
+  const [setupOtp, setSetupOtp] = useState('');
+  const [setupError, setSetupError] = useState('');
+  const [isSettingUp, setIsSettingUp] = useState(false);
 
   // Recovery State
   const [isRecovering, setIsRecovering] = useState(false);
@@ -71,6 +80,92 @@ export function Login() {
       }
     }
   };
+
+  const handleSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSetupError('');
+    
+    if (setupStep === 1) {
+      if (setupPhone.length < 10) return setSetupError("Enter a valid 10-digit mobile number");
+      if (setupPin.length < 4) return setSetupError("PIN must be at least 4 digits");
+      if (!setupName.trim()) return setSetupError("Name is required");
+      
+      setSetupStep(2);
+      return;
+    }
+
+    if (setupStep === 2) {
+      if (setupOtp !== '123456') {
+        return setSetupError("Invalid OTP. Please enter 123456.");
+      }
+
+      setIsSettingUp(true);
+      try {
+        const res = await fetch('/api/system/create-admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: setupName, phone: setupPhone, pin: setupPin })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Setup failed");
+        
+        // Reload on success to trigger sync
+        window.location.reload();
+      } catch (err: any) {
+        setSetupError(err.message || "An error occurred");
+        setIsSettingUp(false);
+      }
+    }
+  };
+
+  if (state.isSynced && !state.hasAdmin) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-300 border-t-4 border-amber-500 p-8 text-center">
+          <HardHat className="w-12 h-12 text-amber-500 mx-auto mb-4" />
+          <h2 className="text-2xl font-bold tracking-tight mb-2">Welcome to Thikedar</h2>
+          <p className="text-slate-500 mb-6 text-sm">Create your master admin account to initialize the system.</p>
+          
+          <form onSubmit={handleSetup} className="space-y-4 text-left">
+            {setupStep === 1 ? (
+              <>
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-2">Full Name</label>
+                  <input type="text" required value={setupName} onChange={e => setSetupName(e.target.value)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all" placeholder="Your Name" />
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-2">Mobile Number</label>
+                  <input type="tel" required value={setupPhone} onChange={e => setSetupPhone(e.target.value)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all font-mono" placeholder="9999999999" maxLength={10} />
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-2">Create a 4-Digit PIN</label>
+                  <input type="password" required value={setupPin} onChange={e => setSetupPin(e.target.value)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all font-mono tracking-widest" placeholder="••••" maxLength={4} />
+                </div>
+              </>
+            ) : (
+              <div className="space-y-4 animate-in slide-in-from-right-4">
+                <div className="p-3 bg-blue-50 border border-blue-100 rounded-lg text-sm text-blue-700 font-medium flex items-start gap-2 mb-4">
+                  <span>An OTP has been sent to {setupPhone}. <br/><strong>(Hint: Use 123456)</strong></span>
+                </div>
+                <div>
+                  <label className="block text-sm font-bold text-slate-700 mb-2">Enter OTP</label>
+                  <input type="text" required value={setupOtp} onChange={e => setSetupOtp(e.target.value)} className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:border-amber-500 outline-none transition-all font-mono tracking-widest text-center text-lg" placeholder="6-digit OTP" />
+                </div>
+                <button type="button" onClick={() => setSetupStep(1)} className="text-sm text-slate-500 hover:text-slate-800 underline block text-center w-full mt-2">Back to edit details</button>
+              </div>
+            )}
+            
+            {setupError && (
+              <p className="text-sm text-red-600 font-medium text-center bg-red-50 p-2 rounded-lg">{setupError}</p>
+            )}
+            <button type="submit" disabled={isSettingUp} className="w-full bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-slate-900 font-bold py-3.5 rounded-xl shadow-md transition-colors mt-2">
+              {isSettingUp ? "Initializing..." : (setupStep === 1 ? "Verify Mobile" : "Complete Setup")}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   if (isRecovering) {
     return (
@@ -246,13 +341,6 @@ export function Login() {
               Secure Login <LogIn className="w-5 h-5" />
             </button>
           </form>
-
-          <div className="mt-8 p-4 bg-slate-100 rounded-xl border border-slate-200 text-sm text-slate-600 text-center">
-            <p className="font-bold text-slate-800 mb-2">Demo Credentials</p>
-            <p>Admin: <strong>9999999999</strong> / 1234</p>
-            <p>Site Incharge: <strong>9876543210</strong> / 1234</p>
-            <p>Munshi: <strong>9876543213</strong> / 1234</p>
-          </div>
         </div>
       </div>
     </div>

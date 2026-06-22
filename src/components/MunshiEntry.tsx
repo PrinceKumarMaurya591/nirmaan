@@ -1,16 +1,28 @@
 import React, { useState } from 'react';
 import { Box, Truck, Users, Settings2, Receipt, Mic, Camera, FileCheck2, Save, History, Clock } from 'lucide-react';
-import { cn } from '../lib/utils';
+import { cn, resizeImage } from '../lib/utils';
 import { useAppContext } from '../store';
 
 type Tab = 'material' | 'logistics' | 'labor' | 'machinery' | 'misc';
 
+const dict: Record<string, {en: string, hi: string}> = {
+  material: { en: 'Material', hi: 'सामग्री (Material)' },
+  logistics: { en: 'Shifting', hi: 'शिफ्टिंग / भाड़ा (Shifting)' },
+  labor: { en: 'Labour', hi: 'मज़दूर (Labour)' },
+  machinery: { en: 'Machinery', hi: 'मशीनरी (Machinery)' },
+  misc: { en: 'Petty Cash', hi: 'नकद खर्च (Petty Cash)' },
+};
+
 export function MunshiEntry() {
-  const { state, setView, updateProject, updateUser } = useAppContext();
+  const { state, setView, updateProject, updateUser, addNotification } = useAppContext();
   const isAdminOrOffice = state.currentRole === 'Admin' || state.currentRole === 'Office Staff';
   const [activeTab, setActiveTab] = useState<Tab>(state.entryTab || 'material');
   const [selectedProjectIdForEntry, setSelectedProjectIdForEntry] = useState(state.selectedProjectId || '');
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+
+  const t = (key: string) => {
+    return dict[key] ? dict[key][state.language === 'hi' ? 'hi' : 'en'] : key;
+  };
 
   React.useEffect(() => {
     if (state.entryTab) {
@@ -22,12 +34,16 @@ export function MunshiEntry() {
     vehicleType: 'Tractor Trolley',
     materialShifted: '',
     ratePerTrip: '',
-    totalTrips: ''
+    totalTrips: '',
+    paidBy: 'unpaid'
   });
 
-  const [laborList, setLaborList] = useState<{id: string, name: string, type: string, rate: number, status: string, advance: string}[]>([]);
+  const [laborList, setLaborList] = useState<import('../types').LaborEntry[]>([]);
   const [newLaborModal, setNewLaborModal] = useState(false);
-  const [newLaborForm, setNewLaborForm] = useState({ name: '', type: 'Helper', rate: '400' });
+  const [newLaborForm, setNewLaborForm] = useState({ 
+    name: '', type: 'Mistri', customType: '', rate: '', 
+    phone: '', address: '', photo: '' 
+  });
 
   React.useEffect(() => {
     if (selectedProjectIdForEntry) {
@@ -47,14 +63,19 @@ export function MunshiEntry() {
     startMeter: '',
     endMeter: '',
     workHoursOrDays: '',
+    workMinutes: '',
     rate: '',
     fuelSlipAmount: '',
-    litersFilled: ''
+    litersFilled: '',
+    fuelPhoto: '',
+    paidBy: 'unpaid'
   });
 
   const [miscForm, setMiscForm] = useState({
     detail: '',
-    amountPaid: ''
+    amountPaid: '',
+    photo: '',
+    paidBy: 'petty_cash' // usually petty cash
   });
 
   const handleLogisticsSave = () => {
@@ -68,9 +89,9 @@ export function MunshiEntry() {
 
     const amount = Number(logisticsForm.ratePerTrip) * Number(logisticsForm.totalTrips);
     
-    const newItem = {
+    const newItem: import('../types').ExpenseEntry = {
       id: `exp_${Date.now()}`,
-      category: 'shifting' as any,
+      category: 'shifting',
       date: new Date().toISOString().split('T')[0],
       itemName: `${logisticsForm.vehicleType} - ${logisticsForm.materialShifted || 'Shifting'}`,
       quantity: `${logisticsForm.totalTrips} Trips`,
@@ -80,12 +101,16 @@ export function MunshiEntry() {
       vehicleNo: '',
       hasInvoice: false,
       submittedBy: state.currentUser?.name,
-      submittedByRole: state.currentUser?.role
+      submittedByRole: state.currentUser?.role,
+      submittedById: state.currentUser?.id,
+      paidBy: logisticsForm.paidBy as any,
+      status: 'Pending Approval'
     };
 
     updateProject(project.id, { expenseItems: [...(project.expenseItems || []), newItem] });
+    addNotification(`Shifting entry added by ${state.currentUser?.name} in project ${project.name}`);
     alert("Shifting Entry Saved Successfully!");
-    setLogisticsForm({ vehicleType: 'Tractor Trolley', materialShifted: '', ratePerTrip: '', totalTrips: '' });
+    setLogisticsForm({ vehicleType: 'Tractor Trolley', materialShifted: '', ratePerTrip: '', totalTrips: '', paidBy: 'unpaid' });
   };
 
   const handleLaborSave = () => {
@@ -93,26 +118,27 @@ export function MunshiEntry() {
     const project = state.projects.find(p => p.id === selectedProjectIdForEntry);
     if (!project) return;
 
-    const presentLabors = laborList.filter(l => l.status === 'P');
-    if (presentLabors.length === 0) return alert("No labor marked as present");
+    if (laborList.every(l => !l.status && !l.advance)) return alert("Please mark attendance for at least one worker");
 
     const newItems: any[] = [];
     
-    presentLabors.forEach(l => {
-      newItems.push({
-        id: `exp_${Date.now()}_${Math.random()}`,
-        category: 'labor' as const,
-        date: new Date().toISOString().split('T')[0],
-        itemName: `${l.name} (${l.type}) - Daily Wage`,
-        quantity: `1 Day`,
-        rate: l.rate,
-        amount: l.rate,
-        vendor: '',
-        vehicleNo: '',
-        hasInvoice: false,
-        submittedBy: state.currentUser?.name,
-        submittedByRole: state.currentUser?.role
-      });
+    laborList.forEach(l => {
+      if (l.status === 'P') {
+        newItems.push({
+          id: `exp_${Date.now()}_${Math.random()}`,
+          category: 'labor' as const,
+          date: new Date().toISOString().split('T')[0],
+          itemName: `${l.name} (${l.type}) - Daily Wage`,
+          quantity: `1 Day`,
+          rate: l.rate,
+          amount: l.rate,
+          vendor: '',
+          vehicleNo: '',
+          hasInvoice: false,
+          submittedBy: state.currentUser?.name,
+          submittedByRole: state.currentUser?.role
+        });
+      }
       
       if (l.advance && Number(l.advance) > 0) {
         newItems.push({
@@ -136,8 +162,30 @@ export function MunshiEntry() {
         }
       }
     });
+
+    const updatedLabors = project.labors?.map(orig => {
+      const formLabor = laborList.find(lb => lb.id === orig.id);
+      if (formLabor && (formLabor.status || formLabor.advance)) {
+         return {
+           ...orig,
+           attendance: [
+             ...(orig.attendance || []), 
+             {
+               date: new Date().toISOString().split('T')[0],
+               status: formLabor.status || '',
+               advance: Number(formLabor.advance) || 0
+             }
+           ]
+         };
+      }
+      return orig;
+    }) || [];
     
-    updateProject(project.id, { expenseItems: [...(project.expenseItems || []), ...newItems] });
+    updateProject(project.id, { 
+      expenseItems: [...(project.expenseItems || []), ...newItems],
+      labors: updatedLabors 
+    });
+    addNotification(`Labor attendance marked by ${state.currentUser?.name} in project ${project.name}`);
     alert("Labor Entry Saved Successfully!");
     
     // Reset statuses
@@ -149,32 +197,53 @@ export function MunshiEntry() {
     const project = state.projects.find(p => p.id === selectedProjectIdForEntry);
     if (!project) return;
 
-    if (!machineryForm.rate || !machineryForm.workHoursOrDays) return alert("Work hours/days and Rate are required");
+    if (!machineryForm.rate) return alert("Rate is required");
+    if (!machineryForm.workHoursOrDays && !machineryForm.workMinutes) return alert("Work duration is required");
 
-    const amount = Number(machineryForm.rate) * Number(machineryForm.workHoursOrDays);
+    const totalHours = machineryForm.chargeType === 'hourly' 
+          ? Number(machineryForm.workHoursOrDays || 0) + (Number(machineryForm.workMinutes || 0) / 60)
+          : Number(machineryForm.workHoursOrDays || 0);
+
+    const amount = Number(machineryForm.rate) * totalHours;
     const finalMachineName = machineryForm.machineName === 'Other' ? machineryForm.customMachine : machineryForm.machineName;
     
-    const qtyStr = machineryForm.chargeType === 'hourly' ? `${machineryForm.workHoursOrDays} Hrs` : `${machineryForm.workHoursOrDays} Days`;
+    let qtyStr = '';
+    if (machineryForm.chargeType === 'hourly') {
+      qtyStr = `${machineryForm.workHoursOrDays || 0} Hrs`;
+      if (machineryForm.workMinutes) qtyStr += ` ${machineryForm.workMinutes} Mins`;
+    } else {
+      qtyStr = `${machineryForm.workHoursOrDays} Days`;
+    }
 
-    const newItem = {
+    let fuelStr = '';
+    if (machineryForm.fuelSlipAmount || machineryForm.litersFilled) {
+      fuelStr = ` [Fuel: ₹${machineryForm.fuelSlipAmount || 0} (${machineryForm.litersFilled || 0}L)]`;
+    }
+
+    const newItem: import('../types').ExpenseEntry = {
       id: `exp_${Date.now()}`,
-      category: 'machinery' as const,
+      category: 'machinery',
       date: new Date().toISOString().split('T')[0],
-      itemName: `Machinery: ${finalMachineName}`,
+      itemName: `Machinery: ${finalMachineName}${fuelStr}`,
       quantity: qtyStr,
       rate: Number(machineryForm.rate),
       amount: amount,
       vendor: '',
       vehicleNo: '',
-      hasInvoice: false,
+      hasInvoice: !!machineryForm.fuelPhoto,
+      photo: machineryForm.fuelPhoto || '',
       submittedBy: state.currentUser?.name,
-      submittedByRole: state.currentUser?.role
+      submittedByRole: state.currentUser?.role,
+      submittedById: state.currentUser?.id,
+      paidBy: machineryForm.paidBy as any,
+      status: 'Pending Approval'
     };
 
     updateProject(project.id, { expenseItems: [...(project.expenseItems || []), newItem] });
+    addNotification(`Machinery entry added by ${state.currentUser?.name} in project ${project.name}`);
     alert("Machinery Entry Saved Successfully!");
     
-    setMachineryForm({ ...machineryForm, startMeter: '', endMeter: '', workHoursOrDays: '', rate: '', fuelSlipAmount: '', litersFilled: '' });
+    setMachineryForm({ ...machineryForm, startMeter: '', endMeter: '', workHoursOrDays: '', workMinutes: '', rate: '', fuelSlipAmount: '', litersFilled: '', fuelPhoto: '', paidBy: 'unpaid' });
   };
 
   const handleMiscSave = () => {
@@ -185,9 +254,10 @@ export function MunshiEntry() {
     if (!miscForm.amountPaid || !miscForm.detail) return alert("Detail and Amount are required");
 
     const amount = Number(miscForm.amountPaid);
-    const newItem = {
+    const isAutoApproved = state.currentRole === 'Admin' || state.currentRole === 'Office Staff';
+    const newItem: import('../types').ExpenseEntry = {
       id: `exp_${Date.now()}`,
-      category: 'misc' as const,
+      category: 'misc',
       date: new Date().toISOString().split('T')[0],
       itemName: `Petty Cash: ${miscForm.detail}`,
       quantity: `1`,
@@ -195,20 +265,31 @@ export function MunshiEntry() {
       amount: amount,
       vendor: '',
       vehicleNo: '',
-      hasInvoice: false,
+      hasInvoice: !!miscForm.photo,
+      photo: miscForm.photo || '',
       submittedBy: state.currentUser?.name,
-      submittedByRole: state.currentUser?.role
+      submittedById: state.currentUser?.id,
+      submittedByRole: state.currentUser?.role,
+      status: (isAutoApproved ? 'Approved' : 'Pending Approval') as any,
+      paidBy: miscForm.paidBy as any
     };
 
     updateProject(project.id, { expenseItems: [...(project.expenseItems || []), newItem] });
     
-    if (state.currentUser) {
+    if (isAutoApproved && state.currentUser && miscForm.paidBy === 'petty_cash') {
       const currentBal = state.currentUser.pettyCashBalance || 0;
       updateUser(state.currentUser.id, { pettyCashBalance: currentBal - amount });
     }
 
-    alert("Petty Cash Entry Saved Successfully!");
-    setMiscForm({ detail: '', amountPaid: '' });
+    if (isAutoApproved) {
+      addNotification(`Petty Cash spent by ${state.currentUser?.name} in project ${project.name}`);
+      alert("Petty Cash Entry Saved Successfully!");
+    } else {
+      addNotification(`Pending Petty Cash approval requested by ${state.currentUser?.name} in project ${project.name}`);
+      alert("Petty Cash Entry Submitted for Approval!");
+    }
+    
+    setMiscForm({ detail: '', amountPaid: '', photo: '', paidBy: 'petty_cash' });
   };
 
   const [materialForm, setMaterialForm] = useState({
@@ -220,7 +301,8 @@ export function MunshiEntry() {
     vendor: '',
     vehicleNo: '',
     description: '',
-    entryType: 'received'
+    entryType: 'received',
+    paidBy: 'unpaid'
   });
 
   const handleMaterialSave = () => {
@@ -252,9 +334,9 @@ export function MunshiEntry() {
         ? `[Consumed] ${finalItemName}` 
         : finalItemName;
 
-    const newItem = {
+    const newItem: import('../types').ExpenseEntry = {
       id: `exp_${Date.now()}`,
-      category: 'material' as const,
+      category: 'material',
       date: new Date().toISOString().split('T')[0],
       itemName: `${itemNameLabel} ${materialForm.description ? `(${materialForm.description})` : ''}`.trim(),
       quantity: `${materialForm.quantity} ${materialForm.unit}`,
@@ -264,13 +346,17 @@ export function MunshiEntry() {
       vehicleNo: materialForm.entryType === 'received' ? materialForm.vehicleNo : '',
       hasInvoice: false,
       submittedBy: state.currentUser?.name,
-      submittedByRole: state.currentUser?.role
+      submittedByRole: state.currentUser?.role,
+      submittedById: state.currentUser?.id,
+      paidBy: materialForm.paidBy as any,
+      status: 'Pending Approval'
     };
 
     updateProject(project.id, {
       expenseItems: [...(project.expenseItems || []), newItem],
     });
 
+    addNotification(`Material entry added by ${state.currentUser?.name} in project ${project.name}`);
     alert("Material Entry Saved Successfully!");
     
     // Reset form
@@ -288,11 +374,11 @@ export function MunshiEntry() {
   };
 
   const tabs = [
-    { id: 'material', label: 'Material', icon: Box },
-    { id: 'logistics', label: 'Shifting', icon: Truck },
-    { id: 'labor', label: 'Labor', icon: Users },
-    { id: 'machinery', label: 'Machines', icon: Settings2 },
-    { id: 'misc', label: 'Petty Cash', icon: Receipt },
+    { id: 'material', label: t('material'), icon: Box },
+    { id: 'logistics', label: t('logistics'), icon: Truck },
+    { id: 'labor', label: t('labor'), icon: Users },
+    { id: 'machinery', label: t('machinery'), icon: Settings2 },
+    { id: 'misc', label: t('misc'), icon: Receipt },
   ] as const;
 
   const showProjectSelector = isAdminOrOffice || (state.currentUser?.assignedProjects?.length || 0) > 1;
@@ -605,96 +691,190 @@ export function MunshiEntry() {
              
              {newLaborModal && (
                <div className="p-4 border border-slate-200 bg-white rounded-xl shadow-sm mb-4">
-                 <h4 className="font-bold text-sm text-slate-800 mb-3">Add New Labor worker</h4>
-                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                   <input type="text" placeholder="Worker Name" value={newLaborForm.name} onChange={e => setNewLaborForm({...newLaborForm, name: e.target.value})} className="border p-2 rounded text-sm outline-none focus:border-amber-500 max-w-full" />
-                   <select value={newLaborForm.type} onChange={e => setNewLaborForm({...newLaborForm, type: e.target.value})} className="border p-2 rounded text-sm outline-none focus:border-amber-500 max-w-full">
-                     <option>Mason</option>
-                     <option>Helper</option>
-                     <option>Carpenter</option>
-                     <option>Bar Bender</option>
-                     <option>Painter</option>
-                     <option>Other</option>
-                   </select>
-                   <div className="flex gap-2">
-                     <input type="number" placeholder="Daily Rate" value={newLaborForm.rate} onChange={e => setNewLaborForm({...newLaborForm, rate: e.target.value})} className="border p-2 rounded text-sm flex-1 outline-none focus:border-amber-500 max-w-full" />
+                 <div className="flex justify-between items-center mb-4">
+                   <h4 className="font-bold text-sm text-slate-800">Add New Labor worker</h4>
+                   <button onClick={() => setNewLaborModal(false)} className="text-slate-500 hover:bg-slate-100 rounded-full w-8 h-8 flex items-center justify-center font-bold text-xl">&times;</button>
+                 </div>
+                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                   <div className="col-span-1 md:col-span-2 flex justify-center mb-2">
+                      <label className="w-24 h-24 rounded-full bg-slate-100 border-2 border-dashed border-slate-300 flex items-center justify-center cursor-pointer flex-col gap-1 relative overflow-hidden">
+                        {newLaborForm.photo ? (
+                          <img src={newLaborForm.photo} alt="Preview" className="w-full h-full object-cover" />
+                        ) : (
+                          <>
+                            <Camera className="w-6 h-6 text-slate-400" />
+                            <span className="text-[10px] text-slate-500 font-medium tracking-tight">Add Photo</span>
+                          </>
+                        )}
+                        <input type="file" accept="image/*" capture="environment" className="hidden" onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if(file) {
+                            const base64 = await resizeImage(file);
+                            setNewLaborForm({...newLaborForm, photo: base64});
+                          }
+                        }} />
+                      </label>
+                   </div>
+
+                   <div>
+                     <label className="text-xs font-semibold text-slate-500 mb-1 block">Worker Name *</label>
+                     <input type="text" placeholder="Worker Name" value={newLaborForm.name} onChange={e => setNewLaborForm({...newLaborForm, name: e.target.value})} className="border border-slate-300 p-2.5 rounded-lg text-sm outline-none focus:border-amber-500 w-full" />
+                   </div>
+                   <div>
+                     <label className="text-xs font-semibold text-slate-500 mb-1 block">Mobile Number</label>
+                     <input type="tel" placeholder="Mobile Number" value={newLaborForm.phone} onChange={e => setNewLaborForm({...newLaborForm, phone: e.target.value})} className="border border-slate-300 p-2.5 rounded-lg text-sm outline-none focus:border-amber-500 w-full" />
+                   </div>
+                   
+                   <div>
+                     <label className="text-xs font-semibold text-slate-500 mb-1 block">Role / Category *</label>
+                     <select value={newLaborForm.type} onChange={e => setNewLaborForm({...newLaborForm, type: e.target.value})} className="border border-slate-300 p-2.5 rounded-lg text-sm outline-none focus:border-amber-500 w-full bg-white">
+                       <option>Mistri</option>
+                       <option>Helper</option>
+                       <option>Plumber</option>
+                       <option>Painter</option>
+                       <option>Electrician</option>
+                       <option>Other</option>
+                     </select>
+                   </div>
+
+                   {newLaborForm.type === 'Other' ? (
+                     <div>
+                       <label className="text-xs font-semibold text-slate-500 mb-1 block">Specify Role *</label>
+                       <input type="text" placeholder="Specify Role" value={newLaborForm.customType} onChange={e => setNewLaborForm({...newLaborForm, customType: e.target.value})} className="border border-slate-300 p-2.5 rounded-lg text-sm outline-none focus:border-amber-500 w-full" />
+                     </div>
+                   ) : (
+                     <div>
+                       <label className="text-xs font-semibold text-slate-500 mb-1 block">Daily Rate (₹) *</label>
+                       <input type="number" placeholder="Daily Rate" value={newLaborForm.rate} onChange={e => setNewLaborForm({...newLaborForm, rate: e.target.value})} className="border border-slate-300 p-2.5 rounded-lg text-sm outline-none focus:border-amber-500 w-full" />
+                     </div>
+                   )}
+
+                   {newLaborForm.type === 'Other' && (
+                     <div>
+                       <label className="text-xs font-semibold text-slate-500 mb-1 block">Daily Rate (₹) *</label>
+                       <input type="number" placeholder="Daily Rate" value={newLaborForm.rate} onChange={e => setNewLaborForm({...newLaborForm, rate: e.target.value})} className="border border-slate-300 p-2.5 rounded-lg text-sm outline-none focus:border-amber-500 w-full" />
+                     </div>
+                   )}
+                   
+                   <div className="md:col-span-2">
+                      <label className="text-xs font-semibold text-slate-500 mb-1 block">Address / Village (Optional)</label>
+                      <input type="text" placeholder="Address" value={newLaborForm.address} onChange={e => setNewLaborForm({...newLaborForm, address: e.target.value})} className="border border-slate-300 p-2.5 rounded-lg text-sm outline-none focus:border-amber-500 w-full" />
+                   </div>
+                   
+                   <div className="md:col-span-2 mt-2">
                      <button 
                        onClick={() => {
                          if (!newLaborForm.name || !newLaborForm.rate) return alert('Name and Rate are required');
+                         if (newLaborForm.type === 'Other' && !newLaborForm.customType) return alert('Please specify custom role');
                          if (!selectedProjectIdForEntry) return alert('Select Project First');
-                         const newLabor = { id: `labor-${Date.now()}`, name: newLaborForm.name, type: newLaborForm.type, rate: Number(newLaborForm.rate), status: '', advance: '' };
+                         const newLabor = { 
+                           id: `labor-${Date.now()}`, 
+                           name: newLaborForm.name, 
+                           type: newLaborForm.type, 
+                           customType: newLaborForm.customType,
+                           rate: Number(newLaborForm.rate), 
+                           phone: newLaborForm.phone,
+                           address: newLaborForm.address,
+                           photo: newLaborForm.photo,
+                           attendance: [],
+                           status: '', 
+                           advance: '' 
+                         };
                          const project = state.projects.find(p => p.id === selectedProjectIdForEntry);
                          if (project) {
                            updateProject(project.id, { labors: [...(project.labors || []), newLabor] });
                          }
                          setNewLaborModal(false);
-                         setNewLaborForm({ name: '', type: 'Helper', rate: '400' });
+                         setNewLaborForm({ name: '', type: 'Mistri', customType: '', rate: '', phone: '', address: '', photo: '' });
                        }}
-                       className="bg-slate-800 text-white px-3 font-bold text-sm rounded shadow-sm whitespace-nowrap"
-                     >Save</button>
-                     <button onClick={() => setNewLaborModal(false)} className="px-2 text-slate-500 font-bold hover:bg-slate-100 rounded">×</button>
+                       className="w-full bg-slate-900 text-white p-3 font-bold text-sm rounded-lg shadow-sm hover:bg-slate-800 transition-colors"
+                     >Save New Labor</button>
                    </div>
                  </div>
                </div>
              )}
              
-             <div className="space-y-3">
+             <div className="space-y-4">
                {laborList.length === 0 ? <p className="text-sm text-slate-500 p-4 border border-dashed rounded-xl text-center flex items-center justify-center h-24">No labor added to this site yet. Add a new labor to get started.</p> : null}
-               {laborList.map((labor, i) => (
-                 <div key={labor.id} className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-4 border border-slate-200 rounded-xl bg-slate-50">
-                    <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <div className="w-10 h-10 rounded-full bg-slate-200 overflow-hidden border border-slate-300 flex items-center justify-center shrink-0">
-                        <Users className="w-5 h-5 text-slate-400" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="font-bold text-slate-800 truncate">{labor.name} <span className="text-slate-500 font-normal">({labor.type})</span></p>
-                        <p className="text-xs text-slate-500 font-medium">₹{labor.rate}/day</p>
-                      </div>
-                    </div>
-                    
-                    <div className="flex items-center gap-4 border-t md:border-t-0 md:border-l border-slate-200 pt-3 md:pt-0 md:pl-4">
-                      <div className="flex bg-slate-100 rounded-lg overflow-hidden shrink-0">
-                        <button 
-                          onClick={() => {
-                            const newLabors = [...laborList];
-                            newLabors[i].status = newLabors[i].status === 'P' ? '' : 'P';
-                            setLaborList(newLabors);
-                          }}
-                          className={cn("px-3 py-1.5 text-sm font-bold w-12 border border-r-0 border-slate-300 rounded-l-lg transition-colors", 
-                            labor.status === 'P' ? "bg-emerald-500 text-white" : "bg-white text-slate-400 hover:bg-emerald-50")}
-                        >
-                          P
-                        </button>
-                        <button 
-                          onClick={() => {
-                            const newLabors = [...laborList];
-                            newLabors[i].status = newLabors[i].status === 'A' ? '' : 'A';
-                            setLaborList(newLabors);
-                          }}
-                          className={cn("px-3 py-1.5 text-sm font-bold w-12 border border-slate-300 rounded-r-lg transition-colors", 
-                            labor.status === 'A' ? "bg-red-500 text-white" : "bg-white text-slate-400 hover:bg-red-50")}
-                        >
-                          A
-                        </button>
-                      </div>
-                      
-                      <div className="relative">
-                        <input 
-                          type="number" 
-                          min="0"
-                          value={labor.advance}
-                          onChange={e => {
+               {laborList.map((labor, i) => {
+                 const isExpanded = isHistoryOpen && newLaborModal === false && selectedProjectIdForEntry === labor.id; // Optional state for expansion
+                 const totalPresent = labor.attendance?.filter(a => a.status === 'P').length || 0;
+                 const totalAbsent = labor.attendance?.filter(a => a.status === 'A').length || 0;
+                 const presentText = `${totalPresent} P`;
+                 const absentText = `${totalAbsent} A`;
+                 
+                 return (
+                 <div key={labor.id} className="flex flex-col border border-slate-200 rounded-xl bg-white overflow-hidden shadow-sm">
+                   {/* Main row */}
+                   <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                     <div className="flex items-center gap-3 flex-1 min-w-0">
+                       <div className="w-12 h-12 rounded-full bg-slate-100 overflow-hidden border border-slate-200 flex items-center justify-center shrink-0 shadow-inner">
+                         {labor.photo ? (
+                           <img src={labor.photo} alt={labor.name} className="w-full h-full object-cover" />
+                         ) : (
+                           <Users className="w-6 h-6 text-slate-400" />
+                         )}
+                       </div>
+                       <div className="flex-1 min-w-0">
+                         <div className="flex items-center justify-between mb-0.5">
+                           <p className="font-bold text-slate-800 truncate text-sm md:text-base">{labor.name}</p>
+                           <p className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">{labor.type === 'Other' ? labor.customType : labor.type}</p>
+                         </div>
+                         <div className="flex items-center gap-2 text-xs text-slate-500 mt-1">
+                           <span className="font-medium text-amber-600 border border-amber-200 bg-amber-50 px-1.5 py-0.5 rounded shadow-sm">₹{labor.rate}/day</span>
+                           {labor.phone && <span className="font-medium truncate">{labor.phone}</span>}
+                         </div>
+                       </div>
+                     </div>
+                     
+                     <div className="flex flex-wrap md:flex-nowrap items-center gap-3 border-t md:border-t-0 md:border-l border-slate-100 pt-3 md:pt-0 md:pl-4">
+                       <div className="flex bg-slate-100 rounded-lg overflow-hidden shrink-0 shadow-sm border border-slate-200 h-10 w-full md:w-auto">
+                         <button 
+                           onClick={() => {
                              const newLabors = [...laborList];
-                             newLabors[i].advance = e.target.value;
+                             newLabors[i].status = newLabors[i].status === 'P' ? '' : 'P';
                              setLaborList(newLabors);
-                          }}
-                          placeholder="Advance ₹..." 
-                          className="w-28 text-sm px-3 py-2 bg-white border border-slate-300 rounded-lg outline-none focus:border-amber-500" 
-                        />
-                      </div>
-                    </div>
+                           }}
+                           className={cn("flex-1 md:w-16 text-sm font-bold border-r border-slate-200 transition-colors flex items-center justify-center gap-1", 
+                             labor.status === 'P' ? "bg-emerald-500 text-white" : "bg-white text-slate-500 hover:bg-emerald-50 hover:text-emerald-700")}
+                         >
+                           {labor.status === 'P' && <FileCheck2 className="w-4 h-4 hidden md:block" />}
+                           P
+                         </button>
+                         <button 
+                           onClick={() => {
+                             const newLabors = [...laborList];
+                             newLabors[i].status = newLabors[i].status === 'A' ? '' : 'A';
+                             setLaborList(newLabors);
+                           }}
+                           className={cn("flex-1 md:w-16 text-sm font-bold transition-colors flex items-center justify-center", 
+                             labor.status === 'A' ? "bg-red-500 text-white" : "bg-white text-slate-500 hover:bg-red-50 hover:text-red-700")}
+                         >
+                           A
+                         </button>
+                       </div>
+                       
+                       <input 
+                         type="number" 
+                         placeholder="Advance ₹..." 
+                         className="border border-slate-200 p-2 text-sm w-full md:w-28 h-10 outline-none focus:border-amber-500 bg-white rounded-lg transition-colors font-medium text-slate-900"
+                         value={labor.advance}
+                         onChange={e => {
+                           const newLabors = [...laborList];
+                           newLabors[i].advance = e.target.value;
+                           setLaborList(newLabors);
+                         }}
+                       />
+                     </div>
+                   </div>
+
+                   {/* Quick History Bar */}
+                   <div className="bg-slate-50 px-4 py-2 border-t border-slate-100 flex justify-between items-center text-xs">
+                     <p className="font-semibold text-slate-600 flex items-center gap-1"><History className="w-3.5 h-3.5" /> History:</p>
+                     <p className="text-slate-500 font-medium"><span className="text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded">{presentText}</span> <span className="text-red-600 bg-red-50 px-1.5 py-0.5 rounded ml-1">{absentText}</span></p>
+                   </div>
                  </div>
-               ))}
+               )})}
              </div>
           </div>
         )}
@@ -760,23 +940,51 @@ export function MunshiEntry() {
                        className="w-full text-sm font-medium px-3 py-2 border border-slate-300 rounded bg-white outline-none" 
                      />
                    </div>
-                   <div className="md:col-span-2">
-                     <label className="text-xs font-semibold text-slate-500 block mb-1">Work Done ({machineryForm.chargeType === 'hourly' ? 'Hours' : 'Days'})</label>
-                     <input 
-                       type="number" 
-                       min="0"
-                       step="0.5"
-                       value={machineryForm.workHoursOrDays}
-                       onChange={e => setMachineryForm({...machineryForm, workHoursOrDays: e.target.value})}
-                       placeholder="e.g. 8" 
-                       className="w-full text-sm font-medium px-3 py-2 border border-slate-300 rounded bg-white outline-none" 
-                     />
-                   </div>
+                   {machineryForm.chargeType === 'hourly' ? (
+                     <div className="md:col-span-2 grid grid-cols-2 gap-2">
+                       <div>
+                         <label className="text-xs font-semibold text-slate-500 block mb-1">Hours</label>
+                         <input 
+                           type="number" 
+                           min="0"
+                           value={machineryForm.workHoursOrDays}
+                           onChange={e => setMachineryForm({...machineryForm, workHoursOrDays: e.target.value})}
+                           placeholder="e.g. 8" 
+                           className="w-full text-sm font-medium px-3 py-2 border border-slate-300 rounded bg-white outline-none" 
+                         />
+                       </div>
+                       <div>
+                         <label className="text-xs font-semibold text-slate-500 block mb-1">Minutes</label>
+                         <input 
+                           type="number" 
+                           min="0"
+                           max="59"
+                           value={machineryForm.workMinutes}
+                           onChange={e => setMachineryForm({...machineryForm, workMinutes: e.target.value})}
+                           placeholder="e.g. 22" 
+                           className="w-full text-sm font-medium px-3 py-2 border border-slate-300 rounded bg-white outline-none" 
+                         />
+                       </div>
+                     </div>
+                   ) : (
+                     <div className="md:col-span-2">
+                       <label className="text-xs font-semibold text-slate-500 block mb-1">Work Done (Days)</label>
+                       <input 
+                         type="number" 
+                         min="0"
+                         step="0.5"
+                         value={machineryForm.workHoursOrDays}
+                         onChange={e => setMachineryForm({...machineryForm, workHoursOrDays: e.target.value})}
+                         placeholder="e.g. 1" 
+                         className="w-full text-sm font-medium px-3 py-2 border border-slate-300 rounded bg-white outline-none" 
+                       />
+                     </div>
+                   )}
                  </div>
 
                  <div className="bg-white rounded-lg p-3 flex justify-between items-center border border-slate-200 mt-2">
                     <span className="font-bold text-slate-600 text-sm">Amount Booked</span>
-                    <span className="text-lg font-bold text-slate-900">₹ {(Math.max(0, Number(machineryForm.rate)) * Math.max(0, Number(machineryForm.workHoursOrDays))).toLocaleString()}</span>
+                    <span className="text-lg font-bold text-slate-900">₹ {((Number(machineryForm.rate) || 0) * (machineryForm.chargeType === 'hourly' ? ((Number(machineryForm.workHoursOrDays) || 0) + (Number(machineryForm.workMinutes) || 0) / 60) : (Number(machineryForm.workHoursOrDays) || 0))).toLocaleString(undefined, {maximumFractionDigits: 2})}</span>
                  </div>
               </div>
 
@@ -804,6 +1012,22 @@ export function MunshiEntry() {
                         placeholder="28.5L" 
                         className="w-full text-sm border-slate-300 rounded bg-white px-3 py-2 border" 
                       />
+                  </div>
+                  <div className="md:col-span-2 space-y-2">
+                    <label className="text-xs font-semibold text-slate-500 block">Meter or Slip Photo Proof</label>
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          const base64 = await resizeImage(file);
+                          setMachineryForm({...machineryForm, fuelPhoto: base64});
+                        }
+                      }}
+                      className="text-sm file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-amber-50 file:text-amber-700 hover:file:bg-amber-100"
+                    />
+                    {machineryForm.fuelPhoto && <img src={machineryForm.fuelPhoto} alt="Fuel proof" className="h-20 w-20 object-cover rounded mt-2 border border-slate-200" />}
                   </div>
                  </div>
               </div>
@@ -858,6 +1082,51 @@ export function MunshiEntry() {
              </div>
            </div>
         )}
+
+         {/* Payment Status Selector for Applicable Tabs */}
+         {['material', 'logistics', 'machinery', 'misc'].includes(activeTab) && (
+            <div className="px-6 pb-6">
+              <label className="text-sm font-medium text-slate-700 block mb-3">
+                {state.language === 'hi' ? 'भुगतान स्थिति (Payment Status)' : 'Payment Status (Who paid for this?)'}
+              </label>
+              <div className="flex bg-slate-100 p-1 rounded-lg border border-slate-200">
+                  <button 
+                    onClick={() => {
+                      if (activeTab === 'material') setMaterialForm({...materialForm, paidBy: 'petty_cash'});
+                      if (activeTab === 'logistics') setLogisticsForm({...logisticsForm, paidBy: 'petty_cash'});
+                      if (activeTab === 'machinery') setMachineryForm({...machineryForm, paidBy: 'petty_cash'});
+                      if (activeTab === 'misc') setMiscForm({...miscForm, paidBy: 'petty_cash'});
+                    }}
+                    className={cn("flex-1 py-2 text-sm font-bold rounded-md transition-all shadow-sm", 
+                      (activeTab === 'material' ? materialForm.paidBy : 
+                       activeTab === 'logistics' ? logisticsForm.paidBy : 
+                       activeTab === 'machinery' ? machineryForm.paidBy : 
+                       miscForm.paidBy) === 'petty_cash' 
+                       ? "bg-white text-emerald-700 border border-emerald-200" 
+                       : "text-slate-500 hover:text-slate-700")}
+                  >
+                    {state.language === 'hi' ? 'मैंने दिया (Petty Cash)' : 'Paid by Me (Petty Cash)'}
+                  </button>
+                  <button 
+                    onClick={() => {
+                      if (activeTab === 'material') setMaterialForm({...materialForm, paidBy: 'unpaid'});
+                      if (activeTab === 'logistics') setLogisticsForm({...logisticsForm, paidBy: 'unpaid'});
+                      if (activeTab === 'machinery') setMachineryForm({...machineryForm, paidBy: 'unpaid'});
+                      if (activeTab === 'misc') setMiscForm({...miscForm, paidBy: 'unpaid'});
+                    }}
+                    className={cn("flex-1 py-2 text-sm font-bold rounded-md transition-all shadow-sm", 
+                      (activeTab === 'material' ? materialForm.paidBy : 
+                       activeTab === 'logistics' ? logisticsForm.paidBy : 
+                       activeTab === 'machinery' ? machineryForm.paidBy : 
+                       miscForm.paidBy) === 'unpaid' 
+                       ? "bg-white text-rose-700 border border-rose-200" 
+                       : "text-slate-500 hover:text-slate-700")}
+                  >
+                    {state.language === 'hi' ? 'बकाया (Office Payout)' : 'Unpaid (Office to Pay)'}
+                  </button>
+              </div>
+            </div>
+         )}
 
         {/* Global Action Footer */}
         <div className="bg-slate-50 p-4 border-t border-slate-200 flex justify-end gap-3 rounded-b-xl">

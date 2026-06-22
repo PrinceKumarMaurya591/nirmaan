@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { useAppContext } from '../store';
 import { ArrowLeft, PlusCircle, Building } from 'lucide-react';
+import { resizeImage } from '../lib/utils';
 
 export function CreateProject() {
-  const { setView, addProject } = useAppContext();
+  const { state, setView, addProject } = useAppContext();
   const [formData, setFormData] = useState({
     name: '',
     department: '',
@@ -13,6 +14,8 @@ export function CreateProject() {
     woValue: ''
   });
   const [initialDocs, setInitialDocs] = useState<{name: string, data: string, type: string}[]>([]);
+
+  const eligibleUsers = state.users.filter(u => u.role === 'Site Incharge' || u.role === 'Munshi');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -113,14 +116,31 @@ export function CreateProject() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700">Assign Site Incharge / Mate(s) (Optional)</label>
-              <input 
-                type="text" 
-                value={formData.incharge}
-                onChange={e => setFormData({...formData, incharge: e.target.value})}
-                placeholder="e.g. Rajesh Kumar, Amit Patel (can assign later)" 
-                className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-slate-800 outline-none focus:border-amber-500" 
-              />
+              <label className="text-sm font-medium text-slate-700 flex justify-between items-center">
+                Assign Site Incharge / Mate
+                {eligibleUsers.length === 0 && (
+                   <button type="button" onClick={() => setView('user_management')} className="text-amber-600 text-xs font-bold hover:underline">
+                      + Create User First
+                   </button>
+                )}
+              </label>
+              {eligibleUsers.length > 0 ? (
+                <select 
+                  value={formData.incharge}
+                  onChange={e => setFormData({...formData, incharge: e.target.value})}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-3 text-slate-800 outline-none focus:border-amber-500 appearance-none" 
+                >
+                  <option value="">-- Select Site Incharge (Optional) --</option>
+                  {eligibleUsers.map(u => (
+                    <option key={u.id} value={u.name}>{u.name} ({u.role})</option>
+                  ))}
+                </select>
+              ) : (
+                <div className="w-full bg-orange-50 border border-orange-200 rounded-lg p-3 text-orange-800 text-sm flex items-center justify-between">
+                  <span>No Incharge/Munshi found.</span>
+                  <button type="button" onClick={() => setView('user_management')} className="font-bold bg-white px-2 py-1 rounded shadow-sm border border-orange-200 text-xs text-orange-600 hover:bg-orange-100">Create</button>
+                </div>
+              )}
             </div>
           </div>
           
@@ -132,17 +152,14 @@ export function CreateProject() {
                   <input 
                     type="file" 
                     className="hidden" 
-                    onChange={(e) => {
+                    onChange={async (e) => {
                       const file = e.target.files?.[0];
                       if (file) {
                         if (file.size > 5 * 1024 * 1024) {
                            return alert('File size must be less than 5MB');
                         }
-                        const reader = new FileReader();
-                        reader.onload = (event) => {
-                           setInitialDocs([...initialDocs, { name: file.name, type: file.type, data: event.target?.result as string }]);
-                        };
-                        reader.readAsDataURL(file);
+                        const base64 = await resizeImage(file);
+                        setInitialDocs([...initialDocs, { name: file.name, type: file.type, data: base64 }]);
                       }
                     }} 
                   />

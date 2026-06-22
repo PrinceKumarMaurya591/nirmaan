@@ -3,6 +3,8 @@ import { useAppContext } from '../store';
 import { Users, Shield, PlusCircle, Lock, Edit3, Trash2, Power } from 'lucide-react';
 import { Role } from '../types';
 
+import { resizeImage } from '../lib/utils';
+
 export function UserManagement() {
   const { state, addUser, toggleUserStatus, deleteUser, updateUser } = useAppContext();
   
@@ -11,7 +13,8 @@ export function UserManagement() {
     phone: '',
     pin: '',
     role: 'Munshi' as Role,
-    assignedProjectId: 'all'
+    assignedProjectId: 'all',
+    addressProof: ''
   });
 
   const [cashModal, setCashModal] = useState<{isOpen: boolean, userId: string | null, userName: string, amount: string}>({ isOpen: false, userId: null, userName: '', amount: '' });
@@ -27,10 +30,11 @@ export function UserManagement() {
       phone: formData.phone,
       pin: formData.pin,
       role: formData.role,
-      assignedProjects: formData.assignedProjectId === 'all' ? [] : [formData.assignedProjectId]
+      assignedProjects: formData.assignedProjectId === 'all' ? [] : [formData.assignedProjectId],
+      addressProof: formData.addressProof
     });
 
-    setFormData({ name: '', phone: '', pin: '', role: 'Munshi', assignedProjectId: 'all' });
+    setFormData({ name: '', phone: '', pin: '', role: 'Munshi', assignedProjectId: 'all', addressProof: '' });
   };
 
   const permissionsMatrix = [
@@ -88,7 +92,20 @@ export function UserManagement() {
                   </select>
                 </div>
               )}
-              <div className="xl:col-span-1">
+              <div className="space-y-2 xl:col-span-2">
+                <label className="text-xs font-bold text-slate-600 uppercase">Address Proof (Optional)</label>
+                <div className="flex items-center gap-2">
+                  <input type="file" accept="image/*,.pdf" onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      const base64 = await resizeImage(file);
+                      setFormData({...formData, addressProof: base64});
+                    }
+                  }} className="text-sm file:mr-4 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
+                  {formData.addressProof && <span className="text-xs text-emerald-600 font-bold shrink-0">Attached ✓</span>}
+                </div>
+              </div>
+              <div className="xl:col-span-1 border-t sm:border-t-0 pt-4 sm:pt-0 pb-1 mt-auto">
                 <button type="submit" className="w-full px-4 py-2.5 bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold rounded shadow-sm text-sm transition-colors border border-amber-500/50">
                   Create User
                 </button>
@@ -112,7 +129,10 @@ export function UserManagement() {
                       </div>
                       <div>
                         <p className="font-bold text-slate-800">{user.name}</p>
-                        <p className="text-xs text-slate-500">{user.phone}</p>
+                        <p className="text-xs text-slate-500">
+                          {user.phone} 
+                          {user.addressProof && <a href={user.addressProof} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline ml-2">ID Proof</a>}
+                        </p>
                       </div>
                     </div>
                     <div className="text-center">

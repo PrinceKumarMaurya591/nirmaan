@@ -11,6 +11,8 @@ export interface User {
   assignedProjects: string[]; // Project IDs
   status: 'Active' | 'Inactive';
   pettyCashBalance?: number;
+  photo?: string;
+  addressProof?: string;
 }
 
 export interface ExpenseBreakdown {
@@ -39,9 +41,12 @@ export interface ExpenseEntry {
   vendor: string;
   vehicleNo?: string;
   hasInvoice?: boolean;
+  photo?: string;
   submittedBy?: string;
   submittedById?: string;
   submittedByRole?: Role;
+  status?: 'Pending Approval' | 'Approved' | 'Rejected';
+  paidBy?: 'petty_cash' | 'office' | 'unpaid';
 }
 
 export interface AdvanceEntry {
@@ -52,6 +57,7 @@ export interface AdvanceEntry {
   userRole: Role;
   amount: number;
   note: string;
+  proofPhoto?: string;
 }
 
 export interface DocumentEntry {
@@ -62,12 +68,23 @@ export interface DocumentEntry {
   uploadedAt: string;
 }
 
+export interface LaborAttendance {
+  date: string;
+  status: string; // 'P' | 'A' | 'H'
+  advance: number;
+}
+
 export interface LaborEntry {
   id: string;
   name: string;
   type: string;
+  customType?: string;
   rate: number;
-  status: string;
+  phone?: string;
+  address?: string;
+  photo?: string;
+  attendance?: LaborAttendance[];
+  status?: string;
   advance?: string;
 }
 
@@ -89,6 +106,13 @@ export interface Project {
   incharge: string;
 }
 
+export interface Notification {
+  id: string;
+  message: string;
+  read: boolean;
+  time: string;
+}
+
 export interface AppState {
   currentUser: User | null;
   currentRole: Role;
@@ -97,4 +121,9 @@ export interface AppState {
   entryTab?: 'material' | 'logistics' | 'labor' | 'machinery' | 'misc';
   projects: Project[];
   users: User[];
+  notifications: Notification[];
+  searchQuery?: string;
+  language?: 'en' | 'hi';
+  isSynced?: boolean;
+  hasAdmin?: boolean;
 }

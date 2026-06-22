@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import { useAppContext } from '../store';
-import { formatINR } from '../lib/utils';
-import { FileText, Camera, Box, Truck, Users, Settings2, Receipt, ArrowLeft, PlusCircle, CheckCircle, Upload, Edit2, Save, X, Wallet } from 'lucide-react';
+import { formatINR, resizeImage } from '../lib/utils';
+import { FileText, Camera, Box, Truck, Users, Settings2, Receipt, ArrowLeft, PlusCircle, CheckCircle, Upload, Edit2, Save, X, Wallet, Download, Printer } from 'lucide-react';
 import { Project, ExpenseEntry } from '../types';
 
 function SiteAdvanceTracker({ project }: { project: Project }) {
@@ -10,12 +10,12 @@ function SiteAdvanceTracker({ project }: { project: Project }) {
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [note, setNote] = useState('');
+  const [proofPhoto, setProofPhoto] = useState('');
 
   const isAdminOrOfficeStaff = state.currentRole === 'Admin' || state.currentRole === 'Office Staff';
 
   // Only consider Site Incharge or Munshi who are assigned to this project
   const staffArray = state.users.filter(u => (u.role === 'Site Incharge' || u.role === 'Munshi') && u.assignedProjects.includes(project.id));
-
 
   const handleAssignAdvance = (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,7 +30,8 @@ function SiteAdvanceTracker({ project }: { project: Project }) {
       userName: userToFund.name,
       userRole: userToFund.role,
       amount: Number(amount),
-      note
+      note,
+      proofPhoto
     };
 
     updateProject(project.id, {
@@ -43,6 +44,7 @@ function SiteAdvanceTracker({ project }: { project: Project }) {
 
     setAmount('');
     setNote('');
+    setProofPhoto('');
   };
 
   const getExpensesForUser = (userName: string) => {
@@ -54,11 +56,12 @@ function SiteAdvanceTracker({ project }: { project: Project }) {
   };
 
   // Generate unique staff involved in this project (either received an advance, OR submitted an expense, OR currently assigned)
+  const adminNames = state.users.filter(u => u.role === 'Admin').map(u => u.name);
   const involvedUsers = Array.from(new Set([
     ...(project.advanceHistory?.map(a => a.userName) || []),
     ...(project.expenseItems?.map(e => e.submittedBy).filter(Boolean) as string[]) || [],
     ...staffArray.filter(u => u.assignedProjects.includes(project.id)).map(u => u.name)
-  ]));
+  ])).filter(name => !adminNames.includes(name));
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm mt-8">
@@ -113,40 +116,88 @@ function SiteAdvanceTracker({ project }: { project: Project }) {
             {staffArray.length === 0 ? (
               <p className="text-sm text-slate-500 mb-2">No staff are currently assigned to this project. Please assign a Site Incharge or Munshi from User Management to issue advances.</p>
             ) : (
-              <form onSubmit={handleAssignAdvance} className="flex flex-col md:flex-row gap-3">
-                <select 
-                  value={selectedUser} 
-                  onChange={e => setSelectedUser(e.target.value)}
-                  className="bg-white border border-slate-200 rounded-lg p-2.5 outline-none focus:border-amber-500 flex-1 min-w-[200px]"
-                >
-                  <option value="">Select Staff...</option>
-                  {staffArray.map(u => (
-                    <option key={u.id} value={u.id}>{u.name} ({u.role})</option>
-                  ))}
-                </select>
-                <input 
-                  type="number" 
-                  value={amount}
-                  onChange={e => setAmount(e.target.value)}
-                  placeholder="Amount ₹"
-                  className="bg-white border border-slate-200 rounded-lg p-2.5 outline-none focus:border-amber-500 w-32"
-                />
-                <input 
-                  type="text" 
-                  value={note}
-                  onChange={e => setNote(e.target.value)}
-                  placeholder="Note / Purpose"
-                  className="bg-white border border-slate-200 rounded-lg p-2.5 outline-none focus:border-amber-500 flex-1"
-                />
-                <button 
-                  type="submit"
-                  disabled={!selectedUser || !amount || isNaN(Number(amount))}
-                  className="bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 text-white font-bold px-5 py-2.5 rounded-lg transition-colors shadow-sm"
-                >
-                  Add Advance
-                </button>
+              <form onSubmit={handleAssignAdvance} className="space-y-3">
+                <div className="flex flex-col md:flex-row gap-3">
+                  <select 
+                    value={selectedUser} 
+                    onChange={e => setSelectedUser(e.target.value)}
+                    className="bg-white border border-slate-200 rounded-lg p-2.5 outline-none focus:border-amber-500 flex-1 min-w-[200px]"
+                  >
+                    <option value="">Select Staff...</option>
+                    {staffArray.map(u => (
+                      <option key={u.id} value={u.id}>{u.name} ({u.role})</option>
+                    ))}
+                  </select>
+                  <input 
+                    type="number" 
+                    value={amount}
+                    onChange={e => setAmount(e.target.value)}
+                    placeholder="Amount ₹"
+                    className="bg-white border border-slate-200 rounded-lg p-2.5 outline-none focus:border-amber-500 w-32"
+                  />
+                  <input 
+                    type="text" 
+                    value={note}
+                    onChange={e => setNote(e.target.value)}
+                    placeholder="Note / Purpose"
+                    className="bg-white border border-slate-200 rounded-lg p-2.5 outline-none focus:border-amber-500 flex-1"
+                  />
+                  <button 
+                    type="submit"
+                    disabled={!selectedUser || !amount || isNaN(Number(amount))}
+                    className="bg-amber-500 hover:bg-amber-600 disabled:bg-slate-300 text-white font-bold px-5 py-2.5 rounded-lg transition-colors shadow-sm"
+                  >
+                    Add Advance
+                  </button>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-500 uppercase flex items-center gap-2">
+                    <Camera className="w-3 h-3" /> Proof of Payment (Optional)
+                  </label>
+                  <div className="flex items-center gap-2 mt-1">
+                    <input type="file" accept="image/*" onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      if (file) {
+                        const base64 = await resizeImage(file);
+                        setProofPhoto(base64);
+                      }
+                    }} className="text-sm file:mr-4 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-amber-100 file:text-amber-700 hover:file:bg-amber-200" />
+                    {proofPhoto && <img src={proofPhoto} alt="Proof" className="h-8 w-8 object-cover rounded border border-slate-200"/>}
+                  </div>
+                </div>
               </form>
             )}
+          </div>
+        )}
+
+        {project.advanceHistory && project.advanceHistory.length > 0 && (
+          <div className="mt-6 border-t border-slate-100 pt-6">
+            <h4 className="text-sm font-bold text-slate-800 mb-3">Advance Payment Logs</h4>
+            <div className="space-y-2 max-h-60 overflow-y-auto pr-2">
+              {[...project.advanceHistory].reverse().map(adv => (
+                <div key={adv.id} className="flex items-center justify-between bg-white p-3 rounded-lg border border-slate-100 shadow-sm text-sm">
+                  <div className="flex items-center gap-4">
+                    {adv.proofPhoto ? (
+                       <a href={adv.proofPhoto} target="_blank" rel="noreferrer" className="shrink-0">
+                         <img src={adv.proofPhoto} alt="Proof" className="h-10 w-10 object-cover rounded border border-slate-200 hover:opacity-80 transition-opacity" />
+                       </a>
+                    ) : (
+                       <div className="h-10 w-10 bg-slate-100 rounded flex items-center justify-center text-slate-400 border border-slate-200 shrink-0">
+                         <FileText className="w-4 h-4" />
+                       </div>
+                    )}
+                    <div>
+                      <p className="font-bold text-slate-700">{adv.userName} <span className="text-xs font-normal text-slate-400 ml-1">({adv.userRole})</span></p>
+                      <p className="text-xs text-slate-500 mt-0.5">{adv.note || 'No note provided'}</p>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold text-emerald-600">{formatINR(adv.amount)}</p>
+                    <p className="text-xs text-slate-400">{new Date(adv.date).toLocaleDateString()}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
@@ -262,6 +313,87 @@ function ProjectStatusToggle({ project }: { project: Project }) {
         <CheckCircle className="w-5 h-5" />
         {project.status === 'Active' ? 'Mark as Completed' : 'Revert to Active'}
       </button>
+    </div>
+  );
+}
+
+function PendingApprovalsSection({ project }: { project: Project }) {
+  const { state, updateProject, updateUser, addNotification } = useAppContext();
+  const isAdminOrOfficeStaff = state.currentRole === 'Admin' || state.currentRole === 'Office Staff';
+  
+  if (!isAdminOrOfficeStaff) return null;
+  
+  const pendingItems = project.expenseItems?.filter(e => e.status === 'Pending Approval') || [];
+  
+  if (pendingItems.length === 0) return null;
+
+  const handleApprove = (item: any) => {
+    // 1. Mark as approved
+    const newItems = project.expenseItems!.map(e => e.id === item.id ? { ...e, status: 'Approved' } : e);
+    updateProject(project.id, { expenseItems: newItems as any });
+
+    // 2. Deduct from Petty Cash if it was from petty cash balance
+    if ((item.paidBy === 'petty_cash' || item.category === 'misc') && item.submittedById) {
+      const user = state.users.find(u => u.id === item.submittedById);
+      if (user) {
+        updateUser(user.id, { pettyCashBalance: (user.pettyCashBalance || 0) - item.amount });
+      }
+    }
+    
+    // 3. Mark as paid by office if it was unpaid and approved by admin
+    if (item.paidBy === 'unpaid') {
+       // Since the admin approves it, we assume the admin is paying it. Let's record the status change.
+       const newItemsPaid = newItems.map(e => e.id === item.id ? { ...e, paidBy: 'office' } : e);
+       updateProject(project.id, { expenseItems: newItemsPaid as any });
+    }
+
+    addNotification(`Approved Entry for ${item.submittedBy}`);
+  };
+
+  const handleReject = (item: any) => {
+    const newItems = project.expenseItems!.map(e => e.id === item.id ? { ...e, status: 'Rejected' } : e);
+    updateProject(project.id, { expenseItems: newItems as any });
+    addNotification(`Rejected Petty Cash Entry from ${item.submittedBy}`);
+  };
+
+  return (
+    <div className="bg-white border border-rose-200 rounded-xl overflow-hidden shadow-sm mt-8">
+      <div className="bg-rose-50 px-6 py-4 border-b border-rose-100 flex items-center justify-between">
+        <h3 className="font-semibold text-rose-900 flex items-center gap-2">
+          Pending Expense Approvals
+        </h3>
+        <span className="bg-rose-500 text-white text-xs font-bold px-2 py-1 rounded-full">{pendingItems.length}</span>
+      </div>
+      <div className="divide-y divide-slate-100">
+        {pendingItems.map(item => (
+          <div key={item.id} className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="font-bold text-slate-800">{item.itemName}</p>
+                {item.paidBy === 'unpaid' && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700 uppercase whitespace-nowrap">Payment Req</span>
+                )}
+                {item.paidBy === 'petty_cash' && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 uppercase whitespace-nowrap">Petty Cash</span>
+                )}
+              </div>
+              <p className="text-sm text-slate-500">Submitted by: <span className="font-semibold">{item.submittedBy}</span> • Date: {item.date}</p>
+              <p className="text-sm font-bold text-slate-700 mt-1">Amount: {formatINR(item.amount)}</p>
+            </div>
+            {item.photo && (
+              <div className="shrink-0">
+                <img src={item.photo} alt="Proof" className="h-16 w-16 object-cover rounded border border-slate-200" />
+              </div>
+            )}
+            <div className="flex gap-2 shrink-0">
+              <button onClick={() => handleApprove(item)} className="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-4 py-2 rounded shadow-sm text-sm">
+                {item.paidBy === 'unpaid' ? 'Approve & Pay' : 'Approve'}
+              </button>
+              <button onClick={() => handleReject(item)} className="bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold px-4 py-2 rounded shadow-sm text-sm">Reject</button>
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -479,18 +611,77 @@ export function ProjectView() {
   // We use woValue as the total relative scale for dials
   const scaleRef = totalExpenses > 0 ? totalExpenses : 1; 
 
+  const handleExportCSV = () => {
+    if (!project.expenseItems || project.expenseItems.length === 0) return alert('No expenses to export');
+    
+    const escapeCsvCell = (cell: any) => {
+      if (cell == null) return '""';
+      const str = String(cell);
+      if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const headers = ['Date', 'Category', 'Item Description', 'Quantity', 'Rate', 'Amount', 'Paid By', 'Status', 'Submitted By'];
+    const rows = project.expenseItems.map(item => [
+      item.date,
+      item.category,
+      item.itemName,
+      item.quantity,
+      item.rate || 0,
+      item.amount,
+      item.paidBy === 'petty_cash' ? 'Petty Cash' : item.paidBy === 'office' ? 'Office' : item.paidBy === 'unpaid' ? 'Unpaid' : 'N/A',
+      item.status || 'Approved',
+      item.submittedBy || 'Unknown'
+    ]);
+
+    const csvContent = headers.map(escapeCsvCell).join(',') + '\n' + rows.map(r => r.map(escapeCsvCell).join(',')).join('\n');
+    
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.setAttribute("href", url);
+    link.setAttribute("download", `${project.name.replace(/\s+/g, '_')}_Expenses.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
   return (
-    <div className="p-8 max-w-5xl mx-auto space-y-6 animate-in fade-in duration-500">
-      <button 
-        onClick={() => setView('dashboard')}
-        className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors mb-4"
-      >
-        <ArrowLeft className="w-4 h-4" /> Back to List
-      </button>
+    <div className="p-8 max-w-5xl mx-auto space-y-6 animate-in fade-in duration-500 print:p-0 print:max-w-none print:w-full">
+      <div className="flex items-center justify-between print:hidden">
+        <button 
+          onClick={() => setView('dashboard')}
+          className="flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-900 transition-colors mb-4"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back to List
+        </button>
+        {isAdminOrOfficeStaff && (
+          <div className="flex items-center gap-3">
+             <button 
+                onClick={handlePrint}
+                className="flex items-center gap-2 bg-white border border-slate-200 hover:border-slate-300 text-slate-700 px-3 py-1.5 rounded-lg font-medium shadow-sm transition-colors text-sm"
+              >
+                <Printer className="w-4 h-4" /> Print PDF
+             </button>
+             <button 
+                onClick={handleExportCSV}
+                className="flex items-center gap-2 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:border-emerald-300 px-3 py-1.5 rounded-lg font-medium shadow-sm transition-colors text-sm"
+              >
+                <FileText className="w-4 h-4" /> Export Excel
+             </button>
+          </div>
+        )}
+      </div>
 
       {/* Header Panel */}
-      <div className="bg-slate-900 text-white p-6 rounded-xl shadow-lg border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-6 relative">
-        <div className="absolute top-6 right-6 md:static">
+      <div className="bg-slate-900 text-white p-6 rounded-xl shadow-lg border border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-6 relative print:bg-white print:text-black print:border-none print:shadow-none print:p-0">
+        <div className="absolute top-6 right-6 md:static print:hidden">
           <button 
             onClick={() => setView('munshi_entry')}
             className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-slate-900 px-4 py-2 rounded-lg font-bold shadow-md transition-colors text-sm"
@@ -499,13 +690,13 @@ export function ProjectView() {
           </button>
         </div>
         <div className="flex-1">
-          <h2 className="text-xs font-bold text-amber-500 tracking-widest uppercase mb-1">PROJECT VITAL</h2>
-          <h1 className="text-3xl font-bold tracking-tight">{project.name}</h1>
-          <p className="text-slate-400 mt-2 text-sm flex flex-wrap items-center gap-2 md:gap-4">
+          <h2 className="text-xs font-bold text-amber-500 tracking-widest uppercase mb-1 print:text-slate-500">PROJECT VITAL</h2>
+          <h1 className="text-3xl font-bold tracking-tight print:text-4xl">{project.name}</h1>
+          <p className="text-slate-400 mt-2 text-sm flex flex-wrap items-center gap-2 md:gap-4 print:text-slate-600">
             <span>Dept: {project.department}</span>
-            <span className="w-1 h-1 bg-slate-600 rounded-full hidden md:block"></span>
+            <span className="w-1 h-1 bg-slate-600 rounded-full hidden md:block print:bg-slate-300"></span>
             <span>Scheme: {project.scheme}</span>
-            <span className="w-1 h-1 bg-slate-600 rounded-full hidden md:block"></span>
+            <span className="w-1 h-1 bg-slate-600 rounded-full hidden md:block print:bg-slate-300"></span>
             <span>Location: {project.location}</span>
             <span className="w-1 h-1 bg-slate-600 rounded-full hidden md:block"></span>
             <span>Assigned: {project.incharge || 'Pending'}</span>
@@ -580,6 +771,9 @@ export function ProjectView() {
         />
       )}
 
+      {/* Pending Approvals */}
+      <PendingApprovalsSection project={project} />
+
       {/* New Advance & Site Funds Section */}
       <SiteAdvanceTracker project={project} />
 
@@ -625,27 +819,23 @@ export function ProjectView() {
                <input 
                  type="file" 
                  className="hidden" 
-                 onChange={(e) => {
+                 onChange={async (e) => {
                    const file = e.target.files?.[0];
                    if (file) {
                      if (file.size > 5 * 1024 * 1024) {
                        return alert('File size must be less than 5MB');
                      }
-                     const reader = new FileReader();
-                     reader.onload = (event) => {
-                       const base64 = event.target?.result as string;
-                       const newDoc = {
-                         id: `doc-${Date.now()}`,
-                         name: file.name,
-                         type: file.type,
-                         data: base64,
-                         uploadedAt: new Date().toISOString()
-                       };
-                       updateProject(project.id, {
-                         documents: [...(project.documents || []), newDoc]
-                       });
+                     const base64 = await resizeImage(file);
+                     const newDoc = {
+                       id: `doc-${Date.now()}`,
+                       name: file.name,
+                       type: file.type,
+                       data: base64,
+                       uploadedAt: new Date().toISOString()
                      };
-                     reader.readAsDataURL(file);
+                     updateProject(project.id, {
+                       documents: [...(project.documents || []), newDoc]
+                     });
                    }
                  }} 
                />

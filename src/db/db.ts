@@ -10,6 +10,8 @@ export const createPool = () => {
     user: process.env.SQL_USER,
     password: process.env.SQL_PASSWORD,
     database: process.env.SQL_DB_NAME,
+    max: 100, // Handle up to 100 concurrent Postgres connections
+    idleTimeoutMillis: 30000, 
     connectionTimeoutMillis: 15000,
   });
 };

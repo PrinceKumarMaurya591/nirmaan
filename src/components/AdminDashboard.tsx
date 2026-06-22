@@ -20,12 +20,15 @@ export function AdminDashboard() {
   
   const companyProfit = totalRevenue - totalSpends;
 
-  const filteredProjects = filter === 'All' || filter === 'Receipts'
-    ? state.projects 
-    : state.projects.filter(p => p.status === filter);
+  const searchTerm = state.searchQuery?.toLowerCase() || '';
+  const filteredProjects = state.projects.filter(p => {
+    if (filter !== 'All' && filter !== 'Receipts' && p.status !== filter) return false;
+    if (searchTerm && !p.name.toLowerCase().includes(searchTerm) && !p.location.toLowerCase().includes(searchTerm)) return false;
+    return true;
+  });
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
+    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
       <div>
         <h1 className="text-2xl font-bold text-slate-800 tracking-tight">Company Overview</h1>
         <p className="text-slate-500 mt-1">High-level financial and operational summary across all sites.</p>
@@ -97,13 +100,23 @@ export function AdminDashboard() {
         </div>
         <div className="divide-y divide-slate-100">
           {filter === 'Receipts' ? (
-            state.projects.filter(p => p.received > 0).map(project => (
-              <div key={project.id} className="p-6 flex flex-col hover:bg-slate-50 transition-colors">
-                <div className="flex items-center">
-                  <div className="flex bg-slate-100 w-12 h-12 rounded-lg items-center justify-center border border-slate-200 shrink-0">
-                    <TrendingUp className="w-6 h-6 text-blue-500" />
+            filteredProjects.filter(p => p.received > 0).map(project => (
+              <div key={project.id} className="p-4 md:p-6 flex flex-col hover:bg-slate-50 transition-colors">
+                <div className="flex flex-col md:flex-row md:items-center gap-4 md:gap-0">
+                  <div className="flex items-center gap-4">
+                    <div className="flex bg-slate-100 w-12 h-12 rounded-lg items-center justify-center border border-slate-200 shrink-0">
+                      <TrendingUp className="w-6 h-6 text-blue-500" />
+                    </div>
+                    <div className="flex-1 md:hidden">
+                      <h4 
+                        onClick={() => setView('project', project.id)}
+                        className="font-semibold text-slate-900 cursor-pointer hover:text-blue-600 transition-colors"
+                      >
+                        {project.name}
+                      </h4>
+                    </div>
                   </div>
-                  <div className="ml-4 flex-1">
+                  <div className="md:ml-4 flex-1 hidden md:block">
                     <div className="flex items-center gap-3">
                       <h4 
                         onClick={() => setView('project', project.id)}
@@ -112,19 +125,26 @@ export function AdminDashboard() {
                         {project.name}
                       </h4>
                     </div>
-                    <p className="text-sm text-slate-500 mt-1 flex items-center gap-2">
+                    <p className="text-sm text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-slate-700">Dept:</span> {project.department} &bull; 
                       <span className="font-medium text-slate-700">Scheme:</span> {project.scheme}
                     </p>
                   </div>
-                  <div className="text-right">
-                    <p className="text-xl font-bold text-emerald-600">Total: {formatINR(project.received)}</p>
-                    <p className="text-xs text-slate-500 mt-1 bg-slate-200/50 inline-block px-2 py-0.5 rounded">Payments Received</p>
+                  {/* Mobile Dept info */}
+                  <div className="md:hidden">
+                    <p className="text-sm text-slate-500 flex items-center gap-2 flex-wrap">
+                      <span className="font-medium text-slate-700">Dept:</span> {project.department} &bull; 
+                      <span className="font-medium text-slate-700">Scheme:</span> {project.scheme}
+                    </p>
                   </div>
-                  <div className="ml-6 flex items-center h-full">
+                  <div className="md:text-right flex items-center justify-between md:block">
+                    <p className="text-lg md:text-xl font-bold text-emerald-600 md:mb-0">Total: {formatINR(project.received)}</p>
+                    <p className="text-xs text-slate-500 mt-1 bg-slate-200/50 inline-block px-2 py-0.5 rounded md:mt-1">Payments Received</p>
+                  </div>
+                  <div className="md:ml-6 flex items-center md:h-full mt-2 md:mt-0">
                     <button 
                       onClick={() => setView('project', project.id)}
-                      className="text-sm font-medium text-slate-600 hover:text-blue-600 px-4 py-2 border border-slate-200 rounded-lg bg-white hover:border-blue-200 transition-all shadow-sm"
+                      className="w-full md:w-auto text-sm font-medium text-slate-600 hover:text-blue-600 px-4 py-2 border border-slate-200 rounded-lg bg-white hover:border-blue-200 transition-all shadow-sm"
                     >
                       View Project
                     </button>
@@ -132,7 +152,7 @@ export function AdminDashboard() {
                 </div>
 
                 {project.receiptsHistory && project.receiptsHistory.length > 0 && (
-                  <div className="mt-4 ml-16 border-l-2 border-slate-100 pl-4 space-y-2">
+                  <div className="mt-4 md:ml-16 border-l-2 border-slate-100 pl-4 space-y-2">
                     {project.receiptsHistory.map(receipt => (
                       <div key={receipt.id} className="flex items-center justify-between py-1.5 border-b border-dashed border-slate-200 last:border-0">
                         <div>
@@ -153,11 +173,24 @@ export function AdminDashboard() {
               const exp = calculateTotalExpenses(project);
               const statusColor = project.status === 'Active' ? 'text-amber-600 bg-amber-50 rounded-full px-2.5 py-0.5 text-xs font-medium border border-amber-200' : 'text-emerald-600 bg-emerald-50 rounded-full px-2.5 py-0.5 text-xs font-medium border border-emerald-200';
               return (
-                <div key={project.id} className="p-6 flex items-center hover:bg-slate-50 transition-colors">
-                  <div className="flex bg-slate-100 w-12 h-12 rounded-lg items-center justify-center border border-slate-200 shrink-0">
-                    <Factory className="w-6 h-6 text-slate-500" />
+                <div key={project.id} className="p-4 md:p-6 flex flex-col md:flex-row md:items-center hover:bg-slate-50 transition-colors gap-4 md:gap-0">
+                  <div className="flex items-center gap-4 md:gap-0">
+                    <div className="flex bg-slate-100 w-12 h-12 rounded-lg items-center justify-center border border-slate-200 shrink-0">
+                      <Factory className="w-6 h-6 text-slate-500" />
+                    </div>
+                    <div className="ml-4 flex-1 md:hidden">
+                      <div className="flex items-center gap-3">
+                        <h4 
+                          onClick={() => setView('project', project.id)}
+                          className="font-semibold text-slate-900 cursor-pointer hover:text-amber-600 transition-colors line-clamp-1"
+                        >
+                          {project.name}
+                        </h4>
+                      </div>
+                      <span className={`${statusColor} mt-1 inline-block`}>{project.status}</span>
+                    </div>
                   </div>
-                  <div className="ml-4 flex-1">
+                  <div className="md:ml-4 flex-1 hidden md:block">
                     <div className="flex items-center gap-3">
                       <h4 
                         onClick={() => setView('project', project.id)}
@@ -167,20 +200,27 @@ export function AdminDashboard() {
                       </h4>
                       <span className={statusColor}>{project.status}</span>
                     </div>
-                    <p className="text-sm text-slate-500 mt-1 flex items-center gap-2">
+                    <p className="text-sm text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
                       <span>Incharge: {project.incharge || 'Pending'}</span>
                       <span>&bull;</span>
                       <span>BOQ: {formatINR(project.woValue)}</span>
                     </p>
                   </div>
-                  <div className="text-right">
-                    <p className="text-sm font-medium text-slate-900">Spends: {formatINR(exp)}</p>
-                    <p className="text-sm text-slate-500 mt-1">Received: {formatINR(project.received)}</p>
+                  <div className="md:hidden">
+                    <p className="text-sm text-slate-500 flex items-center gap-2 flex-wrap">
+                      <span>Incharge: {project.incharge || 'Pending'}</span>
+                      <span>&bull;</span>
+                      <span>BOQ: {formatINR(project.woValue)}</span>
+                    </p>
                   </div>
-                  <div className="ml-6">
+                  <div className="flex items-center justify-between md:block text-left md:text-right bg-slate-50 md:bg-transparent p-3 md:p-0 rounded-lg">
+                    <p className="text-sm font-medium text-slate-900">Spends: {formatINR(exp)}</p>
+                    <p className="text-sm text-slate-500 md:mt-1">Received: {formatINR(project.received)}</p>
+                  </div>
+                  <div className="md:ml-6 mt-2 md:mt-0">
                     <button 
                       onClick={() => setView('project', project.id)}
-                      className="text-sm font-medium text-slate-600 hover:text-amber-600 px-4 py-2 border border-slate-200 rounded-lg bg-white hover:border-amber-200 transition-all shadow-sm"
+                      className="w-full md:w-auto text-sm font-medium text-slate-600 hover:text-amber-600 px-4 py-2 border border-slate-200 rounded-lg bg-white hover:border-amber-200 transition-all shadow-sm text-center"
                     >
                       View Drilldown
                     </button>
