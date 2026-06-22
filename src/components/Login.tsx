@@ -317,7 +317,7 @@ export function Login() {
                 required
                 value={pin}
                 onChange={e => setPin(e.target.value)}
-                placeholder="Enter 4-digit PIN" 
+                placeholder="Enter 4 - digit PIN" 
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-800 outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-shadow tracking-widest text-lg" 
               />
             </div>
